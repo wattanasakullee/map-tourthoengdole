@@ -189,7 +189,7 @@ stage.addEventListener("mouseover", e => {
 stage.addEventListener("click", e => {
   touched = true;
   const pin = e.target.closest(".pin"); if (!pin) return;
-  stopTour(); showCard(+pin.dataset.i, true, true);
+  stopTour(); showCard(+pin.dataset.i, true, false); // แตะหมุดแล้วภาพอยู่ที่เดิม ไม่เลื่อนหน้า
 });
 $("list").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
