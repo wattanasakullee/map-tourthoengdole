@@ -84,7 +84,7 @@ function showHome() {
   $("mapView").hidden = true; $("state").hidden = !!maps.length; $("home").hidden = !maps.length;
   if (!maps.length) $("state").textContent = "ยังไม่มีแผนที่ ครูสามารถเพิ่มได้ที่หน้าแอดมิน";
   $("mapTitle").textContent = "แผนที่แหล่งเรียนรู้ อำเภอเทิง";
-  $("subTitle").textContent = "เลือกตำบล / ศศช. ที่ต้องการชม (" + maps.length + " แห่ง)";
+  $("subTitle").textContent = "เลือกตำบล / ศศช. ที่ต้องการชม (" + maps.length + "\u00a0แห่ง)";
   document.title = "แผนที่แหล่งเรียนรู้อำเภอเทิง";
   $("tgrid").innerHTML = maps.map(m => {
     const n = (m.places || []).length;
