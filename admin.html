@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=K2D:wght@500;700&family=Sarabun:wght@400;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="admin">
 <div class="wrap">
   <header>
     <h1 class="page-title">แอดมินแผนที่แหล่งเรียนรู้</h1>
@@ -73,7 +73,7 @@
           </div>
         </div>
         <form id="newForm" hidden style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
-          <label for="newName" style="flex:1 1 220px">ชื่อตำบลใหม่<input id="newName" placeholder="เช่น ตำบลงิ้ว"></label>
+          <label for="newName" style="flex:1 1 220px">ชื่อตำบล / ศศช. ใหม่ <span class="hint">(หลายแห่งพร้อมกัน คั่นด้วย , หรือขึ้นบรรทัดใหม่)</span><textarea id="newName" rows="2" style="min-height:60px" placeholder="เช่น ตำบลงิ้ว หรือ ศศช.บ้านขุนค้า, ศศช.บ้านเล่าตาขาว"></textarea></label>
           <button type="submit" class="primary">สร้าง</button>
           <button type="button" id="newCancel">ยกเลิก</button>
         </form>
@@ -167,8 +167,8 @@
       </form>
       <div class="panel">
         <h2>รายชื่อครู <small class="hint" id="tCount"></small></h2>
-        <div class="tablewrap"><table>
-          <thead><tr><th>ชื่อ</th><th>นามสกุล</th><th>เบอร์โทร</th><th>สิทธิ์</th><th>ตำบลที่ดูแล</th><th></th></tr></thead>
+        <div class="tablewrap"><table class="tteach">
+          <thead><tr><th>ชื่อ</th><th>นามสกุล</th><th>เบอร์โทร</th><th>สิทธิ์</th><th>ตำบลที่ดูแล</th><th>จัดการ</th></tr></thead>
           <tbody id="tBody"></tbody>
         </table></div>
         <p class="hint">แอดมินหลักเพิ่ม ลบ และเปลี่ยนสิทธิ์ครูได้ ครูทั่วไปแก้ไขแผนที่ได้อย่างเดียว</p>
@@ -494,13 +494,18 @@ $("newCancel").onclick = () => { $("newForm").hidden = true; };
 $("newForm").addEventListener("submit", async e => {
   e.preventDefault();
   if (dirty) { toast("กรุณาบันทึกหรือยกเลิกการแก้ไขก่อน"); return; }
-  const name = $("newName").value.trim(); if (!name) return;
+  const names = [...new Set($("newName").value.split(/[,\n]+/).map(x => x.trim()).filter(Boolean))];
+  if (!names.length) return;
+  const dup = names.filter(n => maps.some(m => m.name === n));
+  const todo = names.filter(n => !dup.includes(n));
+  if (!todo.length) { toast("มีอยู่แล้ว: " + dup.join(", ")); return; }
   try {
-    const order = maps.reduce((m, x) => Math.max(m, x.order || 0), 0) + 1;
-    const id = F.newMapId(); editId = id; draft = null;
-    await F.createMap(id, name, byName(), order);
+    let order = maps.reduce((m, x) => Math.max(m, x.order || 0), 0), id = null;
+    for (const name of todo) { id = F.newMapId(); await F.createMap(id, name, byName(), ++order); }
+    editId = id; draft = null;
     if (maps.find(m => m.id === id)) { $("mapSel").value = id; startEdit(); }
-    $("newName").value = ""; $("newForm").hidden = true; toast("เพิ่ม " + name + " แล้ว อัปโหลดภาพแผนที่ได้เลย");
+    $("newName").value = ""; $("newForm").hidden = true;
+    toast("เพิ่ม " + todo.length + " แห่งแล้ว" + (dup.length ? " (ข้ามที่มีอยู่แล้ว: " + dup.join(", ") + ")" : "") + " เลือกแต่ละแห่งเพื่ออัปโหลดภาพได้เลย");
   } catch (err) { toast(err.message); }
 });
 $("delMapBtn").onclick = async () => {
@@ -525,14 +530,15 @@ $("tabTeach").onclick = () => showTab("teach");
 function renderTeachers() {
   $("tCount").textContent = "(" + teachers.length + " คน)";
   $("tBody").innerHTML = teachers.map((t, i) => `<tr>
-    <td>${esc(t.name)}</td><td>${esc(t.last)}</td><td class="num">${esc(t.phone)}${t.pwChanged ? '<br><span class="hint">เปลี่ยนรหัสผ่านเองแล้ว</span>' : ""}</td>
-    <td>${t.role === "main" ? '<span class="badge">แอดมินหลัก</span>' : "ครู"}</td>
-    <td class="wrapcell">${t.role === "main" ? '<span class="hint">ทุกตำบล</span>' : `${(t.maps || []).map(mapName).filter(Boolean).map(esc).join(", ") || '<span class="hint">ยังไม่กำหนด</span>'}
-      <button type="button" data-assign="${i}">กำหนดตำบล</button>`}</td>
-    <td>${t.uid === user.uid ? '<span class="hint">บัญชีของคุณ</span>' : `
-      <button type="button" data-role="${i}">${t.role === "main" ? "ปรับเป็นครู" : "ตั้งเป็นแอดมินหลัก"}</button>
-      <button type="button" data-reset="${i}">รีเซ็ตรหัสเป็นเบอร์โทร</button>
-      <button type="button" class="danger" data-del="${i}">ลบ</button>`}</td></tr>
+    <td data-label="ชื่อ"><strong>${esc(t.name)}</strong></td><td data-label="นามสกุล">${esc(t.last)}</td>
+    <td data-label="เบอร์โทร" class="num">${esc(t.phone)}${t.pwChanged ? '<br><span class="hint">เปลี่ยนรหัสผ่านเองแล้ว</span>' : ""}</td>
+    <td data-label="สิทธิ์">${t.role === "main" ? '<span class="badge">แอดมินหลัก</span>' : "ครู"}</td>
+    <td data-label="ตำบลที่ดูแล" class="wrapcell">${t.role === "main" ? '<span class="hint">ทุกตำบล</span>' : `<div><div class="tlist">${(t.maps || []).map(mapName).filter(Boolean).map(n => `<span class="tchip">${esc(n.replace(/^ตำบล/, ""))}</span>`).join("") || '<span class="hint">ยังไม่กำหนด</span>'}</div>
+      <button type="button" class="small" data-assign="${i}">กำหนดตำบล</button></div>`}</td>
+    <td data-label="จัดการ">${t.uid === user.uid ? '<span class="hint">บัญชีของคุณ</span>' : `<div class="acts">
+      <button type="button" class="small" data-role="${i}">${t.role === "main" ? "ปรับเป็นครู" : "ตั้งเป็นแอดมินหลัก"}</button>
+      <button type="button" class="small" data-reset="${i}" title="รีเซ็ตรหัสผ่านกลับเป็นเบอร์โทร">รีเซ็ตรหัสผ่าน</button>
+      <button type="button" class="small danger" data-del="${i}">ลบ</button></div>`}</td></tr>
     ${assigning === t.uid ? `<tr class="assignrow"><td colspan="6"><fieldset class="mapchecks" id="aMaps"><legend>ตำบลที่ครู${esc(t.name)}แก้ไขได้</legend></fieldset>
       <div class="bar" style="justify-content:flex-start;margin-top:8px"><button type="button" class="primary" data-savemaps="${i}">บันทึกตำบล</button><button type="button" data-cancelassign="1">ยกเลิก</button></div></td></tr>` : ""}`).join("");
   const box = $("aMaps"); if (box) { const t = teachers.find(x => x.uid === assigning); renderMapChecks(box, (t && t.maps) || []); }
@@ -595,9 +601,11 @@ $("xFile").addEventListener("change", async e => {
     const h = rows.findIndex(r => r.some(c => /^ชื่อ$/.test(String(c).trim())) && r.some(c => /เบอร์|โทร/.test(c)));
     if (h < 0) throw new Error("ไม่พบหัวตาราง ชื่อ / สกุล / เบอร์โทร ในไฟล์");
     const H = rows[h].map(c => String(c).trim());
-    const ci = H.findIndex(c => c === "ชื่อ"), li = H.findIndex(c => /สกุล/.test(c)), pi = H.findIndex(c => /เบอร์|โทร/.test(c)), ti = H.findIndex(c => /ตำบล/.test(c));
-    const key = s => String(s || "").replace(/^ต\.|^ตำบล/, "").replace(/\s+/g, "");
-    const have = new Set(teachers.map(t => t.name));
+    const ci = H.findIndex(c => c === "ชื่อ"), li = H.findIndex(c => /สกุล/.test(c)), pi = H.findIndex(c => /เบอร์|โทร/.test(c)), pos = H.findIndex(c => /ตำแหน่ง/.test(c));
+    let ti = H.findIndex((c, i) => i !== pos && /ตำบล|ศศช|พื้นที่|สถานที่|ประจำ/.test(c));
+    if (ti < 0) ti = H.map((_, i) => i).find(i => i !== pos && rows.slice(h + 1).some(r => /^\s*(ศศช|ตำบล|ต\.)/.test(String(r[i] || "")))) ?? -1;
+    const key = s => String(s || "").replace(/\s+/g, "").replace(/^(ศศช\.?|ต\.|ตำบล)/, "");
+    const have = new Map(teachers.map(t => [t.name, t]));
     importRows = rows.slice(h + 1).filter(r => String(r[ci]).trim()).map(r => {
       const name = F.normName(r[ci]), phone = F.phonePass(r[pi]);
       const want = ti < 0 ? [] : String(r[ti] || "").split(/[,،、/]+/).map(key).filter(Boolean);
@@ -605,29 +613,35 @@ $("xFile").addEventListener("change", async e => {
       const miss = want.filter(w => !maps.find(m => key(m.name) === w));
       return { name, last: String(r[li] || "").trim(), phone, maps: found.map(m => m.id),
         tambon: found.map(m => m.name).join(", ") + (miss.length ? " (ไม่พบ: " + miss.join(", ") + ")" : ""),
-        status: have.has(name) ? "มีอยู่แล้ว" : phone.length < 9 ? "เบอร์ไม่ถูกต้อง" : "รอนำเข้า" };
+        status: (() => { const t = have.get(name); if (!t) return phone.length < 9 ? "เบอร์ไม่ถูกต้อง" : "รอนำเข้า";
+          if (t.role === "main" || !found.length || found.every(m => (t.maps || []).includes(m.id))) return "มีอยู่แล้ว";
+          return "รอเพิ่มพื้นที่"; })() };
     });
     renderImport();
   } catch (err) { $("xMsg").textContent = err.message; $("xPrev").hidden = true; $("xGo").hidden = true; }
 });
 function renderImport() {
-  const n = importRows.filter(r => r.status === "รอนำเข้า").length;
+  const n = importRows.filter(r => r.status === "รอนำเข้า" || r.status === "รอเพิ่มพื้นที่").length;
   $("xPrev").hidden = !importRows.length; $("xGo").hidden = !n;
-  $("xGo").textContent = "นำเข้า " + n + " คน";
+  $("xGo").textContent = "นำเข้า / อัปเดต " + n + " คน";
   $("xMsg").textContent = "พบ " + importRows.length + " รายชื่อ";
   $("xBody").innerHTML = importRows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.last)}</td><td class="num">${esc(r.phone)}</td><td>${esc(r.tambon || "-")}</td><td>${esc(r.status)}</td></tr>`).join("");
 }
 $("xGo").onclick = async () => {
   $("xGo").disabled = true;
-  const todo = importRows.filter(r => r.status === "รอนำเข้า");
+  const todo = importRows.filter(r => r.status === "รอนำเข้า" || r.status === "รอเพิ่มพื้นที่");
   let ok = 0;
   for (const [k, r] of todo.entries()) {
     $("xMsg").textContent = `กำลังนำเข้า ${k + 1}/${todo.length}…`;
-    try { await F.addTeacher(r); r.status = "นำเข้าแล้ว"; ok++; }
+    try {
+      if (r.status === "รอเพิ่มพื้นที่") { const t = teachers.find(x => x.name === r.name);
+        await F.setTeacherMaps(t, [...new Set([...(t.maps || []), ...r.maps])]); r.status = "เพิ่มพื้นที่แล้ว"; }
+      else { await F.addTeacher(r); r.status = "นำเข้าแล้ว"; }
+      ok++; }
     catch (err) { r.status = err.exists ? "มีอยู่แล้ว" : err.message; }
     renderImport();
   }
-  $("xMsg").textContent = "นำเข้าสำเร็จ " + ok + " คน"; $("xGo").disabled = false; $("xGo").hidden = true;
+  $("xMsg").textContent = "สำเร็จ " + ok + " คน"; $("xGo").disabled = false; $("xGo").hidden = true;
   loadTeachers();
 };
 
